@@ -81,10 +81,12 @@ func Discover(ctx context.Context, env Environment, run Runner) (Context, error)
 	// Rex on Linux sets no REX_SERVER in panes. Without it, whoami asks the
 	// Rex CLI's own default server, which must confirm both IDs as this
 	// caller's; only then do the later lookups use the endpoint it reports.
-	if env.Session == "" || env.Block == "" {
-		return Context{}, errors.New("incomplete Rex context: REX_SESSION and REX_BLOCK are required")
+	// Rex 1.0 (build 2275) sets no REX_SESSION either. A pane keeps its block
+	// ID when its tab moves to another session, and whoami names that session.
+	if env.Block == "" {
+		return Context{}, errors.New("incomplete Rex context: REX_BLOCK is required")
 	}
-	if !validID(env.Session, "session") || !validID(env.Block, "block") || (env.Server != "" && !validEndpoint(env.Server)) {
+	if (env.Session != "" && !validID(env.Session, "session")) || !validID(env.Block, "block") || (env.Server != "" && !validEndpoint(env.Server)) {
 		return Context{}, errors.New("malformed Rex context: use full session/block IDs and, if set, a valid server endpoint")
 	}
 	server := env.Server
@@ -112,9 +114,13 @@ func Discover(ctx context.Context, env Environment, run Runner) (Context, error)
 	if err := query(&who, "whoami", "--json"); err != nil {
 		return Context{}, err
 	}
-	if who.Session != env.Session || who.Block != env.Block {
+	if who.Block != env.Block || (env.Session != "" && who.Session != env.Session) {
 		return Context{}, errors.New("stale or conflicting Rex session/block context")
 	}
+	if !validID(who.Session, "session") {
+		return Context{}, errors.New("Rex did not name the block's session")
+	}
+	sessionID := who.Session
 	if !hostID.MatchString(who.HostID) || !validEndpoint(who.Endpoint) {
 		return Context{}, errors.New("Rex server identity is missing or malformed")
 	}
@@ -136,7 +142,7 @@ func Discover(ctx context.Context, env Environment, run Runner) (Context, error)
 	}
 	var session struct{ ID, Label string }
 	for _, s := range listing.Sessions {
-		if s.ID != env.Session {
+		if s.ID != sessionID {
 			continue
 		}
 		if session.ID != "" {
@@ -144,7 +150,7 @@ func Discover(ctx context.Context, env Environment, run Runner) (Context, error)
 		}
 		session.ID, session.Label = s.ID, s.Label
 	}
-	if session.ID != env.Session {
+	if session.ID != sessionID {
 		return Context{}, errors.New("Rex did not list the session")
 	}
 	if !local.ValidProjectName(session.Label) {
@@ -157,10 +163,10 @@ func Discover(ctx context.Context, env Environment, run Runner) (Context, error)
 			Host string `json:"host_id"`
 		} `json:"block"`
 	}
-	if err := query(&block, "block", "inspect", "-s", env.Session, env.Block, "--json"); err != nil {
+	if err := query(&block, "block", "inspect", "-s", sessionID, env.Block, "--json"); err != nil {
 		return Context{}, err
 	}
-	if block.Session != env.Session || block.Block.ID != env.Block {
+	if block.Session != sessionID || block.Block.ID != env.Block {
 		return Context{}, errors.New("Rex block does not belong to the supplied session")
 	}
 	if !hostID.MatchString(block.Block.Host) {

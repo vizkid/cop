@@ -115,8 +115,8 @@ func TestAbsentVersusIncompleteContext(t *testing.T) {
 		t.Fatal("standalone context inspection failed")
 	}
 	for _, e := range []Environment{
-		{Present: true}, {Session: sessionID}, {Server: endpoint}, {Block: blockID},
-		{Session: sessionID, Server: endpoint}, {Server: endpoint, Block: blockID},
+		{Present: true}, {Session: sessionID}, {Server: endpoint},
+		{Session: sessionID, Server: endpoint},
 		{Session: "project-alpha", Server: endpoint, Block: blockID},
 		{Session: sessionID, Server: "ambiguous-server-label", Block: blockID},
 		{Session: sessionID, Server: "https://user:password@example.test", Block: blockID},
@@ -225,5 +225,43 @@ func TestManySessionsListing(t *testing.T) {
 	r[1] = string(b)
 	if c, err := Discover(context.Background(), e, fixture(t, e, r)); err != nil || c.Project != "project-alpha" {
 		t.Fatalf("large listing rejected: %v", err)
+	}
+}
+
+// Rex 1.0 (build 2275) sets REX_BLOCK but not REX_SESSION. whoami names the
+// block's session, and the later lookups must agree with it.
+func TestBlockOnlyUsesWhoamiSession(t *testing.T) {
+	full := environment()
+	for _, server := range []string{endpoint, ""} {
+		full.Server = server
+		e := full
+		e.Session = ""
+		c, err := Discover(context.Background(), e, fixture(t, full, responses(full, "project-alpha", "execution-account-id")))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c.Mode != "rex" || c.Project != "project-alpha" || c.SessionID != sessionID || c.ExecutionHostID != "execution-account-id" {
+			t.Fatalf("incorrect context: %+v", c)
+		}
+	}
+	e := full
+	e.Session = ""
+	for name, tc := range map[string]struct {
+		index int
+		reply string
+	}{
+		"no session named":   {0, `{"host_id":"host","endpoint":"unix:///tmp/rex-test.sock","block_id":"` + blockID + `"}`},
+		"malformed session":  {0, `{"host_id":"host","endpoint":"unix:///tmp/rex-test.sock","session_id":"project-alpha","block_id":"` + blockID + `"}`},
+		"other block":        {0, `{"host_id":"host","endpoint":"unix:///tmp/rex-test.sock","session_id":"` + sessionID + `","block_id":"` + otherBlock + `"}`},
+		"session not listed": {1, `{"sessions":[{"session_id":"session:99999999-9999-7999-8999-999999999999","label":"project-alpha"}]}`},
+		"block elsewhere":    {2, `{"session_id":"session:99999999-9999-7999-8999-999999999999","block":{"block_id":"` + blockID + `","host_id":"host"}}`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := responses(full, "project-alpha", "host")
+			r[tc.index] = tc.reply
+			if _, err := Discover(context.Background(), e, fixture(t, full, r)); err == nil {
+				t.Fatal("unconfirmed session accepted")
+			}
+		})
 	}
 }
