@@ -8,11 +8,11 @@ import (
 	"io"
 	"os"
 	"os/signal"
-	"path/filepath"
 	"syscall"
 	"time"
 
 	"github.com/vizkid/cop/internal/desktop"
+	cophome "github.com/vizkid/cop/internal/home"
 	"github.com/vizkid/cop/internal/local"
 )
 
@@ -62,13 +62,9 @@ func run(args []string) error {
 	if f.NArg() != 0 || *port < 1 || *port > 65535 {
 		return errors.New("invalid daemon arguments")
 	}
-	home := os.Getenv("COP_HOME")
-	if home == "" {
-		base, err := os.UserConfigDir()
-		if err != nil {
-			return err
-		}
-		home = filepath.Join(base, "cop")
+	home, err := cophome.Dir()
+	if err != nil {
+		return err
 	}
 	if err := local.DisableCoreDumps(); err != nil {
 		return err
@@ -76,7 +72,6 @@ func run(args []string) error {
 	var resolver local.Resolver
 	var batch local.BatchResolver
 	var closeSDK func()
-	var err error
 	switch *backend {
 	case "op":
 		resolver, err = local.OP(*op)

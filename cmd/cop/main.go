@@ -15,6 +15,7 @@ import (
 	"strings"
 	"syscall"
 
+	cophome "github.com/vizkid/cop/internal/home"
 	"github.com/vizkid/cop/internal/local"
 	"github.com/vizkid/cop/internal/rexcontext"
 )
@@ -96,16 +97,9 @@ func run(args []string) error {
 		encoder.SetIndent("", "  ")
 		return encoder.Encode(c)
 	}
-	home := os.Getenv("COP_HOME")
-	if home == "" {
-		base, err := os.UserConfigDir()
-		if err != nil {
-			return errors.New("user config directory unavailable; set COP_HOME")
-		}
-		home = filepath.Join(base, "cop")
-	}
-	if !filepath.IsAbs(home) {
-		return errors.New("COP_HOME must be absolute")
+	home, err := cophome.Dir()
+	if err != nil {
+		return err
 	}
 	if args[0] == "ssh-run" {
 		return sshRun(ctx, home, args[1:])

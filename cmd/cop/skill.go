@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 
+	cophome "github.com/vizkid/cop/internal/home"
 	"github.com/vizkid/cop/internal/skill"
 )
 
@@ -30,7 +31,7 @@ func skillCommand(args []string) error {
 		}
 		roots = []string{path}
 	} else {
-		home, err := os.UserHomeDir()
+		home, err := cophome.AccountHome()
 		if err != nil {
 			return err
 		}

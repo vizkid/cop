@@ -172,6 +172,8 @@ RSA and encrypted key files are not supported. See the [signing cache design](do
 ## Settings
 
 `COP_HOME` holds cop's state. It defaults to `cop` in your user config directory, such as `~/Library/Application Support/cop` on macOS.
+cop finds that directory from your account's home in the user database, not from `HOME`. Tools that point `HOME` at a profile folder still reach the same cop home.
+On Linux, an absolute `XDG_CONFIG_HOME` still selects the config directory.
 It must be an absolute path to a real directory that you own, with no group or other permissions. Use the same `COP_HOME` for `cop` and `copd`.
 The socket is `COP_HOME/service.sock`. Unix limits socket paths to about 100 bytes, so keep `COP_HOME` short.
 
